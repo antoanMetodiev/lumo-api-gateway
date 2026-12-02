@@ -11,6 +11,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"lumo-api-gateway/internal/errtrack"
 )
 
 // Handlers fans this gateway's own self-ping out to every downstream
@@ -51,6 +53,7 @@ func fireAndForget(name string, call func(context.Context) error) {
 		defer func() {
 			if rec := recover(); rec != nil {
 				log.Printf("heartbeat: %s panic: %v", name, rec)
+				errtrack.ReportPanic("heartbeat", rec)
 			}
 		}()
 		// Detached from the incoming request's context on purpose — the
@@ -166,6 +169,7 @@ func refreshTrendingIfStale(parent context.Context, target TrendingTarget) {
 		defer func() {
 			if rec := recover(); rec != nil {
 				log.Printf("trending refresh: %s panic: %v", target.Name, rec)
+				errtrack.ReportPanic("trending refresh", rec)
 			}
 		}()
 
@@ -258,6 +262,7 @@ func pingOne(parent context.Context, client *http.Client, label, name, url strin
 		defer func() {
 			if rec := recover(); rec != nil {
 				log.Printf("%s: %s panic: %v", label, name, rec)
+				errtrack.ReportPanic("heartbeat", rec)
 			}
 		}()
 

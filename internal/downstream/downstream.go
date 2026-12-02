@@ -17,6 +17,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"lumo-api-gateway/internal/errtrack"
 )
 
 type Client struct {
@@ -26,7 +28,7 @@ type Client struct {
 
 func New(internalSecret string) *Client {
 	return &Client{
-		HTTP:           &http.Client{Timeout: 30 * time.Second},
+		HTTP:           &http.Client{Timeout: 30 * time.Second, Transport: errtrack.Transport(nil)},
 		InternalSecret: internalSecret,
 	}
 }

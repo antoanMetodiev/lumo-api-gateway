@@ -24,6 +24,7 @@ import (
 	"lumo-api-gateway/internal/config"
 	"lumo-api-gateway/internal/cors"
 	"lumo-api-gateway/internal/downstream"
+	"lumo-api-gateway/internal/errtrack"
 	"lumo-api-gateway/internal/friends"
 	"lumo-api-gateway/internal/heartbeat"
 	"lumo-api-gateway/internal/internalauth"
@@ -57,6 +58,7 @@ var internalProtectedPaths = []string{"/internal"}
 
 func main() {
 	cfg := config.Load()
+	defer errtrack.Init("lumo-api-gateway")()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -179,7 +181,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:         ":" + cfg.Port,
-		Handler:      handler,
+		Handler:      errtrack.Middleware(handler),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  120 * time.Second,
