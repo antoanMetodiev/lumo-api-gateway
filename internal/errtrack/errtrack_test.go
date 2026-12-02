@@ -1,6 +1,10 @@
 package errtrack
 
 import (
+	"context"
+	"strings"
+
+	"github.com/coder/websocket"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -53,4 +57,22 @@ func TestMiddleware(t *testing.T) {
 		t.Fatal("bad event")
 	}
 	t.Logf("panic: level=%s exc=%v", evs[1].Level, evs[1].Exception[len(evs[1].Exception)-1].Value)
+}
+
+func TestMiddlewareAllowsWebSocketUpgrade(t *testing.T) {
+	enabled = true
+	ws := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		conn.Close(websocket.StatusNormalClosure, "")
+	})
+	srv := httptest.NewServer(Middleware(ws))
+	defer srv.Close()
+	conn, _, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatalf("websocket through errtrack: %v", err)
+	}
+	conn.Close(websocket.StatusNormalClosure, "")
 }

@@ -15,6 +15,10 @@ type statusRecorder struct {
 	status int
 }
 
+// Unwrap lets libraries reach the real writer's Hijack/Flush — without it
+// the /ws upgrade (coder/websocket) answered 501 Not Implemented.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func (r *statusRecorder) WriteHeader(status int) {
 	r.status = status
 	r.ResponseWriter.WriteHeader(status)
