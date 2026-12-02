@@ -8,7 +8,7 @@ import (
 
 type languageKey struct{}
 
-// LanguageMiddleware remembers the caller's ?lang (bg, el or es — the
+// LanguageMiddleware remembers the caller's ?lang (bg — the
 // visitor's language on the website / in the app) for the length of the
 // request, so Do can pass it on to every GET it makes downstream: the movies
 // and series services then answer with the translated titles, descriptions,
@@ -17,7 +17,7 @@ type languageKey struct{}
 func LanguageMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch lang := r.URL.Query().Get("lang"); lang {
-		case "bg", "el", "es":
+		case "bg":
 			r = r.WithContext(context.WithValue(r.Context(), languageKey{}, lang))
 		}
 		next.ServeHTTP(w, r)
