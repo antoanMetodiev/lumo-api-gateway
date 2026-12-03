@@ -49,6 +49,9 @@ func (h *Handlers) heartbeat(w http.ResponseWriter, r *http.Request) {
 }
 
 func fireAndForget(name string, call func(context.Context) error) {
+	if call == nil { // target disabled (e.g. dormant payments-svc)
+		return
+	}
 	go func() {
 		defer func() {
 			if rec := recover(); rec != nil {

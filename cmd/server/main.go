@@ -104,11 +104,15 @@ func main() {
 	aiassistant.NewHandlers(aiAssistantClient).Register(mux)
 	wsHub.Register(mux)
 	payments.NewHandlers(paymentsClient).Register(mux)
+	var paymentsHeartbeat func(context.Context) error // nil = skipped (payments dormant)
+	if cfg.PaymentsEnabled {
+		paymentsHeartbeat = func(ctx context.Context) error { _, err := paymentsClient.Heartbeat(ctx); return err }
+	}
 	heartbeat.NewHandlers(
 		func(ctx context.Context) error { _, err := moviesClient.Heartbeat(ctx); return err },
 		func(ctx context.Context) error { _, err := seriesClient.Heartbeat(ctx); return err },
 		func(ctx context.Context) error { _, err := usersClient.Heartbeat(ctx); return err },
-		func(ctx context.Context) error { _, err := paymentsClient.Heartbeat(ctx); return err },
+		paymentsHeartbeat,
 	).Register(mux)
 
 	// management.endpoints.web.exposure.include=health — Render's own health
@@ -138,28 +142,30 @@ func main() {
 	// fan-out above, which only reaches four services and only when
 	// something external hits it. See StartKeepAlive's doc comment for why
 	// the database list is per-database rather than per-service.
-	go heartbeat.StartKeepAlive(ctx,
-		map[string]string{
-			"api-gateway":                cfg.SelfURL + "/health",
-			"movies-svc":                 cfg.MoviesSvcURL + "/health",
-			"movies-generator":           cfg.MoviesGeneratorURL + "/health",
-			"movies-generator-by-actors": cfg.MoviesGeneratorByActorsURL + "/health",
-			"series-svc":                 cfg.SeriesSvcURL + "/health",
-			"user-svc":                   cfg.UserSvcURL + "/health",
-			"payments-svc":               cfg.PaymentsSvcURL + "/health",
-			"subtitles-taker-svc":        cfg.SubtitlesTakerURL + "/health",
-			"series-subtitles-taker-svc": cfg.SeriesSubtitlesTakerURL + "/health",
-			"cloud-movies-subtitles":     cfg.CloudMoviesSubtitlesURL + "/health",
-			"cloud-series-subtitles":     cfg.CloudSeriesSubtitlesURL + "/health",
-		},
-		map[string]string{
-			"movies-db":           cfg.MoviesSvcURL + "/db-keepalive",
-			"series-db":           cfg.SeriesSvcURL + "/db-keepalive",
-			"user-db":             cfg.UserSvcURL + "/db-keepalive",
-			"payments-db":         cfg.PaymentsSvcURL + "/db-keepalive",
-			"subtitles-db":        cfg.SubtitlesTakerURL + "/db-keepalive",
-			"series-subtitles-db": cfg.SeriesSubtitlesTakerURL + "/db-keepalive",
-		},
+	keepAliveServices := map[string]string{
+		"api-gateway":                cfg.SelfURL + "/health",
+		"movies-svc":                 cfg.MoviesSvcURL + "/health",
+		"movies-generator":           cfg.MoviesGeneratorURL + "/health",
+		"movies-generator-by-actors": cfg.MoviesGeneratorByActorsURL + "/health",
+		"series-svc":                 cfg.SeriesSvcURL + "/health",
+		"user-svc":                   cfg.UserSvcURL + "/health",
+		"subtitles-taker-svc":        cfg.SubtitlesTakerURL + "/health",
+		"series-subtitles-taker-svc": cfg.SeriesSubtitlesTakerURL + "/health",
+		"cloud-movies-subtitles":     cfg.CloudMoviesSubtitlesURL + "/health",
+		"cloud-series-subtitles":     cfg.CloudSeriesSubtitlesURL + "/health",
+	}
+	keepAliveDBs := map[string]string{
+		"movies-db":           cfg.MoviesSvcURL + "/db-keepalive",
+		"series-db":           cfg.SeriesSvcURL + "/db-keepalive",
+		"user-db":             cfg.UserSvcURL + "/db-keepalive",
+		"subtitles-db":        cfg.SubtitlesTakerURL + "/db-keepalive",
+		"series-subtitles-db": cfg.SeriesSubtitlesTakerURL + "/db-keepalive",
+	}
+	if cfg.PaymentsEnabled {
+		keepAliveServices["payments-svc"] = cfg.PaymentsSvcURL + "/health"
+		keepAliveDBs["payments-db"] = cfg.PaymentsSvcURL + "/db-keepalive"
+	}
+	go heartbeat.StartKeepAlive(ctx, keepAliveServices, keepAliveDBs,
 		// The homepage hero's two lists. Called straight on the owning
 		// service rather than through this gateway's own routes: only the
 		// read side is proxied here, and both regenerate endpoints are

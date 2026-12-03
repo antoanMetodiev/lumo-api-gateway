@@ -31,6 +31,13 @@ type Config struct {
 	UserSvcURL                 string
 	PaymentsSvcURL             string
 
+	// PaymentsEnabled (PAYMENTS_ENABLED=true) turns on keep-alive pings to
+	// lumo-payments-svc. Off by default: the payments feature is dormant and
+	// the service isn't running, so the pings only failed every 2 minutes
+	// and flooded the logs/Sentry. The /payments/* proxy routes stay
+	// registered either way.
+	PaymentsEnabled bool
+
 	// Keep-alive-only targets (see internal/heartbeat.StartKeepAlive) — the
 	// gateway never proxies to either of these, it just pings them so
 	// Render's free tier doesn't put them to sleep.
@@ -60,6 +67,7 @@ func Load() Config {
 		SeriesSvcURL:               envOr("SERIES_SVC_URL", "https://lumo-series-svc.onrender.com"),                                     // http://localhost:8082
 		UserSvcURL:                 envOr("USER_SVC_URL", "https://lumo-new-user-svc.onrender.com"),                                     // http://localhost:8083
 		PaymentsSvcURL:             envOr("PAYMENTS_SVC_URL", "https://lumo-payments-svc.onrender.com"),                                 // http://localhost:8084
+		PaymentsEnabled:            os.Getenv("PAYMENTS_ENABLED") == "true",
 
 		SelfURL:                 envOr("SELF_URL", "https://lumo-api-gateway.onrender.com"),
 		SubtitlesTakerURL:       envOr("SUBTITLES_TAKER_URL", "https://lumo-movies-subtitles-taker-svc.onrender.com"),
