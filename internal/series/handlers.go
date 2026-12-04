@@ -66,10 +66,13 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 // proxyOr500 mirrors movies.proxyOr500 — no try/catch in the Java
 // controller, so any downstream failure falls through to Spring's default
 // unhandled-exception behavior (500).
+// A downstream that could not be reached at all (connection refused,
+// timeout: the service is restarting or down) is a 502, not a 500, so
+// my-app's gatewayFetch can retry the read on the Render backup.
 func proxyOr500(w http.ResponseWriter, label string, res *downstream.Result, err error) {
 	if err != nil {
 		log.Printf("%s: %v", label, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
 	if !res.OK() {
@@ -260,7 +263,7 @@ func (h *Handlers) searchSeries(w http.ResponseWriter, r *http.Request) {
 	res, err := h.client.SearchSeries(r.Context(), req.RecordName)
 	if err != nil {
 		log.Printf("POST /search-series: %v", err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
 	if !res.OK() {

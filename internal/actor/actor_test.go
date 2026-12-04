@@ -92,7 +92,8 @@ func TestGetActorLatestWorksEmptyLists(t *testing.T) {
 
 // TestGetActorLatestWorksMoviesFailureAbortsEntirely checks the sequential,
 // no-partial-result behavior: a movies-svc failure must short-circuit
-// before series-svc is ever called at all.
+// before series-svc is ever called at all. An unreachable service is a 502
+// (my-app then retries the read on the Render backup).
 func TestGetActorLatestWorksMoviesFailureAbortsEntirely(t *testing.T) {
 	movies := &fakeMoviesClient{err: errors.New("connection refused")}
 	seriesCalled := false
@@ -106,8 +107,8 @@ func TestGetActorLatestWorksMoviesFailureAbortsEntirely(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("status = %d, want 500", rec.Code)
+	if rec.Code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502", rec.Code)
 	}
 	if seriesCalled {
 		t.Error("expected the series-svc call to be skipped entirely after the movies-svc call failed")
@@ -128,9 +129,23 @@ func TestGetActorLatestWorksMoviesNon2xxIs500(t *testing.T) {
 	}
 }
 
-func TestGetActorLatestWorksSeriesFailureIs500(t *testing.T) {
+func TestGetActorLatestWorksSeriesUnreachableIs502(t *testing.T) {
 	movies := &fakeMoviesClient{res: &downstream.Result{StatusCode: http.StatusOK, Body: []byte(`[]`)}}
 	series := &fakeSeriesClient{err: errors.New("timeout")}
+
+	srv := newTestServer(movies, series)
+	req := httptest.NewRequest(http.MethodGet, "/actor/latest-works/nm123", nil)
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502", rec.Code)
+	}
+}
+
+func TestGetActorLatestWorksSeriesNon2xxIs500(t *testing.T) {
+	movies := &fakeMoviesClient{res: &downstream.Result{StatusCode: http.StatusOK, Body: []byte(`[]`)}}
+	series := &fakeSeriesClient{res: &downstream.Result{StatusCode: http.StatusInternalServerError, Body: []byte(`oops`)}}
 
 	srv := newTestServer(movies, series)
 	req := httptest.NewRequest(http.MethodGet, "/actor/latest-works/nm123", nil)

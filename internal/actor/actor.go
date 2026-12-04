@@ -114,14 +114,14 @@ func (h *Handlers) getActorLatestWorks(w http.ResponseWriter, r *http.Request) {
 	moviesRes, err := h.movies.GetActorLatestMovies(r.Context(), imdbID)
 	if err != nil || !moviesRes.OK() {
 		logActorError("movies", imdbID, moviesRes, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(failureStatus(err))
 		return
 	}
 
 	seriesRes, err := h.series.GetActorLatestSeries(r.Context(), imdbID)
 	if err != nil || !seriesRes.OK() {
 		logActorError("series", imdbID, seriesRes, err)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(failureStatus(err))
 		return
 	}
 
@@ -142,6 +142,15 @@ func (h *Handlers) getActorLatestWorks(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(combined); err != nil {
 		log.Printf("GET /actor/latest-works/%s: %v", imdbID, err)
 	}
+}
+
+// failureStatus: 502 when the service could not be reached (so my-app retries
+// the read on the Render backup), 500 when it answered with an error.
+func failureStatus(err error) int {
+	if err != nil {
+		return http.StatusBadGateway
+	}
+	return http.StatusInternalServerError
 }
 
 func logActorError(svc, imdbID string, res *downstream.Result, err error) {
