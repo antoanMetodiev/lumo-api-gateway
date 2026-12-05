@@ -2,6 +2,7 @@ package actor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 )
 
 type fakeMoviesClient struct {
+	actor     *downstream.Result
 	res       *downstream.Result
 	err       error
 	counts    *downstream.Result
@@ -27,6 +29,9 @@ func (f *fakeMoviesClient) AddMoviesByActor(ctx context.Context, imdbID string) 
 }
 
 func (f *fakeMoviesClient) GetActor(ctx context.Context, imdbID string) (*downstream.Result, error) {
+	if f.actor != nil {
+		return f.actor, nil
+	}
 	return &downstream.Result{StatusCode: http.StatusNotFound}, nil
 }
 
@@ -39,6 +44,8 @@ func (f *fakeMoviesClient) GetActorLatestMovies(ctx context.Context, imdbID stri
 }
 
 type fakeSeriesClient struct {
+	actor     *downstream.Result
+	actorAsks int
 	res       *downstream.Result
 	err       error
 	counts    *downstream.Result
@@ -54,6 +61,10 @@ func (f *fakeSeriesClient) AddSeriesByActor(ctx context.Context, imdbID string) 
 }
 
 func (f *fakeSeriesClient) GetActor(ctx context.Context, imdbID string) (*downstream.Result, error) {
+	f.actorAsks++
+	if f.actor != nil {
+		return f.actor, nil
+	}
 	return &downstream.Result{StatusCode: http.StatusOK, Body: []byte(`{"imdbId":"nm1"}`), ContentType: "application/json"}, nil
 }
 
@@ -295,4 +306,69 @@ func TestAddByActorBothDownIs500(t *testing.T) {
 
 func (f seriesClientFunc) AddSeriesByActor(ctx context.Context, imdbID string) (*downstream.Result, error) {
 	return f(ctx, imdbID)
+}
+
+func actorJSON(body string) *downstream.Result {
+	return &downstream.Result{StatusCode: http.StatusOK, Body: []byte(body), ContentType: "application/json"}
+}
+
+func getActorBody(t *testing.T, movies *fakeMoviesClient, series *fakeSeriesClient, path string) map[string]any {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	newTestServer(movies, series).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decoding %q: %v", rec.Body.String(), err)
+	}
+	return body
+}
+
+func TestGetActorTakesTheSeriesTranslationWhenMoviesHasNone(t *testing.T) {
+	movies := &fakeMoviesClient{actor: actorJSON(`{"id":"m-1","imdbId":"nm1","nameInRealLife":"Grace Van Patten","biography":"An American actress.","placeOfBirth":"New York City, USA","imageURL":"/a.jpg"}`)}
+	series := &fakeSeriesClient{actor: actorJSON(`{"id":"s-1","imdbId":"nm1","nameInRealLife":"Грейс Ван Патън","originalName":"Grace Van Patten","biography":"Американска актриса.","placeOfBirth":"Ню Йорк, САЩ"}`)}
+
+	body := getActorBody(t, movies, series, "/actor/nm1?lang=bg")
+	if body["nameInRealLife"] != "Грейс Ван Патън" || body["originalName"] != "Grace Van Patten" || body["biography"] != "Американска актриса." || body["placeOfBirth"] != "Ню Йорк, САЩ" {
+		t.Errorf("not translated: %v", body)
+	}
+	if body["id"] != "m-1" || body["imageURL"] != "/a.jpg" {
+		t.Errorf("the movies actor should be kept otherwise: %v", body)
+	}
+}
+
+func TestGetActorKeepsAMoviesTranslation(t *testing.T) {
+	movies := &fakeMoviesClient{actor: actorJSON(`{"imdbId":"nm1","nameInRealLife":"Грейс","originalName":"Grace"}`)}
+	series := &fakeSeriesClient{}
+	body := getActorBody(t, movies, series, "/actor/nm1?lang=bg")
+	if body["nameInRealLife"] != "Грейс" || series.actorAsks != 0 {
+		t.Errorf("got %v, series asked %d times", body, series.actorAsks)
+	}
+}
+
+func TestGetActorInEnglishNeverAsksSeries(t *testing.T) {
+	movies := &fakeMoviesClient{actor: actorJSON(`{"imdbId":"nm1","nameInRealLife":"Grace"}`)}
+	series := &fakeSeriesClient{}
+	body := getActorBody(t, movies, series, "/actor/nm1")
+	if body["nameInRealLife"] != "Grace" || series.actorAsks != 0 {
+		t.Errorf("got %v, series asked %d times", body, series.actorAsks)
+	}
+}
+
+func TestGetActorStaysEnglishWhenNeitherIsTranslated(t *testing.T) {
+	movies := &fakeMoviesClient{actor: actorJSON(`{"imdbId":"nm1","nameInRealLife":"Grace"}`)}
+	series := &fakeSeriesClient{actor: actorJSON(`{"imdbId":"nm1","nameInRealLife":"Grace"}`)}
+	if body := getActorBody(t, movies, series, "/actor/nm1?lang=bg"); body["nameInRealLife"] != "Grace" {
+		t.Errorf("got %v", body)
+	}
+}
+
+func TestGetActorMoviesAnswerSurvivesASeriesFailure(t *testing.T) {
+	movies := &fakeMoviesClient{actor: actorJSON(`{"imdbId":"nm1","nameInRealLife":"Grace"}`)}
+	series := &fakeSeriesClient{actor: &downstream.Result{StatusCode: http.StatusInternalServerError}}
+	if body := getActorBody(t, movies, series, "/actor/nm1?lang=bg"); body["nameInRealLife"] != "Grace" {
+		t.Errorf("got %v", body)
+	}
 }

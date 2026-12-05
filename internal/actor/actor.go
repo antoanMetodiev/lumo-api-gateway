@@ -203,12 +203,24 @@ func logActorError(svc, imdbID string, res *downstream.Result, err error) {
 // getActor serves one actor (translated on ?lang, which the downstream
 // middleware forwards). The movies and series databases each keep their own
 // actors, so movies-svc is asked first and series-svc when it has no such actor.
+//
+// Each database also keeps its own actor translations, filled at different
+// times: an actor can be translated in the series database and not (yet) in
+// the movies one — the series page then showed the Bulgarian name and the
+// actor page the English one. When movies-svc answers untranslated, the
+// translation is taken from series-svc.
 func (h *Handlers) getActor(w http.ResponseWriter, r *http.Request) {
 	imdbID := r.PathValue("imdb_id")
 
 	res, err := h.movies.GetActor(r.Context(), imdbID)
 	if err == nil && res.StatusCode == http.StatusNotFound {
 		res, err = h.series.GetActor(r.Context(), imdbID)
+	} else if err == nil && res.OK() && r.URL.Query().Get("lang") != "" && !isTranslated(res.Body) {
+		if seriesRes, seriesErr := h.series.GetActor(r.Context(), imdbID); seriesErr == nil && seriesRes.OK() {
+			if merged, ok := withTranslation(res.Body, seriesRes.Body); ok {
+				res = &downstream.Result{StatusCode: res.StatusCode, Body: merged, ContentType: res.ContentType}
+			}
+		}
 	}
 	if err != nil {
 		log.Printf("GET /actor/%s: %v", imdbID, err)
@@ -216,4 +228,36 @@ func (h *Handlers) getActor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	downstream.WriteProxy(w, res)
+}
+
+// translatedActorFields are what the services' i18n rewrites in an actor;
+// "originalName" is only there when it did (the untranslated name).
+var translatedActorFields = []string{"nameInRealLife", "originalName", "biography", "placeOfBirth"}
+
+func isTranslated(body []byte) bool {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(body, &fields) != nil {
+		return true // not ours to fix
+	}
+	_, ok := fields["originalName"]
+	return ok
+}
+
+// withTranslation puts the translated fields of other (when it is
+// translated) into actor, keeping everything else of actor.
+func withTranslation(actor, other []byte) ([]byte, bool) {
+	var base, from map[string]json.RawMessage
+	if json.Unmarshal(actor, &base) != nil || json.Unmarshal(other, &from) != nil {
+		return nil, false
+	}
+	if _, ok := from["originalName"]; !ok {
+		return nil, false
+	}
+	for _, key := range translatedActorFields {
+		if value, ok := from[key]; ok && string(value) != "null" && string(value) != `""` {
+			base[key] = value
+		}
+	}
+	merged, err := json.Marshal(base)
+	return merged, err == nil
 }
