@@ -41,7 +41,6 @@ func NewHandlers(client *Client, userClient *users.Client) *Handlers {
 func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /get-trending-movies", h.getTrendingMovies)
 
-	mux.HandleFunc("POST /add-movies-by-actor/{imdb_id}", h.addMoviesByActor)
 	mux.HandleFunc("POST /search-movies", h.searchMovies)
 	mux.HandleFunc("GET /search-movies-matching-results/{searchTitle}", h.searchMoviesMatchingResults)
 	mux.HandleFunc("GET /get-searched-movies-count", h.getSearchedMoviesCount)
@@ -89,16 +88,6 @@ func proxyOr500(w http.ResponseWriter, label string, res *downstream.Result, err
 func (h *Handlers) getTrendingMovies(w http.ResponseWriter, r *http.Request) {
 	res, err := h.client.GetTrendingMovies(r.Context())
 	proxyOr500(w, "GET /get-trending-movies", res, err)
-}
-
-func (h *Handlers) addMoviesByActor(w http.ResponseWriter, r *http.Request) {
-	imdbID := r.PathValue("imdb_id")
-	res, err := h.client.AddMoviesByActor(r.Context(), imdbID)
-	if err != nil || !res.OK() {
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
 }
 
 func (h *Handlers) searchMovies(w http.ResponseWriter, r *http.Request) {

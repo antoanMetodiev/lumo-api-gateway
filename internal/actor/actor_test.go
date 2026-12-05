@@ -16,6 +16,14 @@ type fakeMoviesClient struct {
 	err       error
 	counts    *downstream.Result
 	countsErr error
+	add       *downstream.Result
+	addErr    error
+	added     []string
+}
+
+func (f *fakeMoviesClient) AddMoviesByActor(ctx context.Context, imdbID string) (*downstream.Result, error) {
+	f.added = append(f.added, imdbID)
+	return f.add, f.addErr
 }
 
 func (f *fakeMoviesClient) GetActor(ctx context.Context, imdbID string) (*downstream.Result, error) {
@@ -35,6 +43,14 @@ type fakeSeriesClient struct {
 	err       error
 	counts    *downstream.Result
 	countsErr error
+	add       *downstream.Result
+	addErr    error
+	added     []string
+}
+
+func (f *fakeSeriesClient) AddSeriesByActor(ctx context.Context, imdbID string) (*downstream.Result, error) {
+	f.added = append(f.added, imdbID)
+	return f.add, f.addErr
 }
 
 func (f *fakeSeriesClient) GetActor(ctx context.Context, imdbID string) (*downstream.Result, error) {
@@ -239,4 +255,44 @@ func TestGetSitemapActorIDsFailsWhenAServiceFails(t *testing.T) {
 	if rec.Code != http.StatusBadGateway {
 		t.Errorf("status = %d, want 502 (no partial list)", rec.Code)
 	}
+}
+
+func postAddByActor(t *testing.T, movies *fakeMoviesClient, series *fakeSeriesClient) int {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	newTestServer(movies, series).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/add-movies-by-actor/nm1500155", nil))
+	return rec.Code
+}
+
+func TestAddByActorAsksForMoviesAndSeries(t *testing.T) {
+	ok := &downstream.Result{StatusCode: http.StatusOK}
+	movies := &fakeMoviesClient{add: ok}
+	series := &fakeSeriesClient{add: ok}
+	if code := postAddByActor(t, movies, series); code != http.StatusOK {
+		t.Fatalf("status %d, want 200", code)
+	}
+	if strings.Join(movies.added, ",") != "nm1500155" || strings.Join(series.added, ",") != "nm1500155" {
+		t.Fatalf("movies asked for %v, series for %v; want the actor once each", movies.added, series.added)
+	}
+}
+
+func TestAddByActorOneSideDownStillOK(t *testing.T) {
+	ok := &downstream.Result{StatusCode: http.StatusOK}
+	if code := postAddByActor(t, &fakeMoviesClient{add: ok}, &fakeSeriesClient{addErr: errors.New("down")}); code != http.StatusOK {
+		t.Errorf("series down: status %d, want 200", code)
+	}
+	if code := postAddByActor(t, &fakeMoviesClient{add: &downstream.Result{StatusCode: 502}}, &fakeSeriesClient{add: ok}); code != http.StatusOK {
+		t.Errorf("movies 502: status %d, want 200", code)
+	}
+}
+
+func TestAddByActorBothDownIs500(t *testing.T) {
+	code := postAddByActor(t, &fakeMoviesClient{addErr: errors.New("down")}, &fakeSeriesClient{add: &downstream.Result{StatusCode: 500}})
+	if code != http.StatusInternalServerError {
+		t.Fatalf("status %d, want 500", code)
+	}
+}
+
+func (f seriesClientFunc) AddSeriesByActor(ctx context.Context, imdbID string) (*downstream.Result, error) {
+	return f(ctx, imdbID)
 }

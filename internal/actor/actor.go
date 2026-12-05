@@ -11,17 +11,20 @@ import (
 	"log"
 	"net/http"
 	"sort"
+	"sync"
 
 	"lumo-api-gateway/internal/downstream"
 )
 
 type MoviesClient interface {
+	AddMoviesByActor(ctx context.Context, imdbID string) (*downstream.Result, error)
 	GetActorLatestMovies(ctx context.Context, imdbID string) (*downstream.Result, error)
 	GetActor(ctx context.Context, imdbID string) (*downstream.Result, error)
 	GetActorWorkCounts(ctx context.Context) (*downstream.Result, error)
 }
 
 type SeriesClient interface {
+	AddSeriesByActor(ctx context.Context, imdbID string) (*downstream.Result, error)
 	GetActorLatestSeries(ctx context.Context, imdbID string) (*downstream.Result, error)
 	GetActor(ctx context.Context, imdbID string) (*downstream.Result, error)
 	GetActorWorkCounts(ctx context.Context) (*downstream.Result, error)
@@ -40,6 +43,42 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /actor/latest-works/{imdb_id}", h.getActorLatestWorks)
 	mux.HandleFunc("GET /actor/{imdb_id}", h.getActor)
 	mux.HandleFunc("GET /actors/sitemap-ids", h.getSitemapActorIDs)
+	mux.HandleFunc("POST /add-movies-by-actor/{imdb_id}", h.addTitlesByActor)
+}
+
+// addTitlesByActor is the actor page's "Check for more titles with …"
+// button: the actor's movies (lumo-movies-generator-by-actors) and series
+// (lumo-series-svc) are both asked for at once; each adds them in the
+// background. The path keeps its old movies-only name so the site and the
+// installed apps need no change. 200 when at least one side took the
+// request; 500 only when both failed.
+func (h *Handlers) addTitlesByActor(w http.ResponseWriter, r *http.Request) {
+	imdbID := r.PathValue("imdb_id")
+	var wg sync.WaitGroup
+	var moviesOK, seriesOK bool
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		res, err := h.movies.AddMoviesByActor(r.Context(), imdbID)
+		moviesOK = err == nil && res.OK()
+		if !moviesOK {
+			logActorError("movies", "add-by-actor", res, err)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		res, err := h.series.AddSeriesByActor(r.Context(), imdbID)
+		seriesOK = err == nil && res.OK()
+		if !seriesOK {
+			logActorError("series", "add-by-actor", res, err)
+		}
+	}()
+	wg.Wait()
+	if !moviesOK && !seriesOK {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 // SitemapMinWorks: an actor goes into the frontend's sitemap only with at

@@ -20,6 +20,11 @@ func NewClient(ds *downstream.Client, baseURL string) *Client {
 	return &Client{ds: ds, baseURL: baseURL}
 }
 
+// AddSeriesByActor asks lumo-series-svc to add the actor's series (fire-and-forget there).
+func (c *Client) AddSeriesByActor(ctx context.Context, imdbID string) (*downstream.Result, error) {
+	return c.ds.Do(ctx, http.MethodPost, c.baseURL+"/add-series-by-actor/"+url.PathEscape(imdbID), nil, nil)
+}
+
 // GetActorWorkCounts: every actor (by IMDb id) with how many series list them.
 func (c *Client) GetActorWorkCounts(ctx context.Context) (*downstream.Result, error) {
 	return c.ds.Do(ctx, http.MethodGet, c.baseURL+"/actor-work-counts", nil, nil)
