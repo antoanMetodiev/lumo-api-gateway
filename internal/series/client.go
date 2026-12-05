@@ -25,11 +25,6 @@ func (c *Client) AddSeriesByActor(ctx context.Context, imdbID string) (*downstre
 	return c.ds.Do(ctx, http.MethodPost, c.baseURL+"/add-series-by-actor/"+url.PathEscape(imdbID), nil, nil)
 }
 
-// GetActorWorkCounts: every actor (by IMDb id) with how many series list them.
-func (c *Client) GetActorWorkCounts(ctx context.Context) (*downstream.Result, error) {
-	return c.ds.Do(ctx, http.MethodGet, c.baseURL+"/actor-work-counts", nil, nil)
-}
-
 func (c *Client) GetActorLatestSeries(ctx context.Context, imdbID string) (*downstream.Result, error) {
 	return c.ds.Do(ctx, http.MethodGet, c.baseURL+"/actor/latest-series/"+url.PathEscape(imdbID), nil, nil)
 }
