@@ -173,6 +173,11 @@ func (c *Client) DiscoverSeries(ctx context.Context, genre, year, actorName, net
 	return c.ds.Do(ctx, http.MethodGet, c.baseURL+"/discover-series?"+q.Encode(), nil, nil)
 }
 
+// GetSeriesYears: the release years that have series (the /series year filter).
+func (c *Client) GetSeriesYears(ctx context.Context) (*downstream.Result, error) {
+	return c.ds.Do(ctx, http.MethodGet, c.baseURL+"/get-series-years", nil, nil)
+}
+
 func (c *Client) DiscoverSeriesCount(ctx context.Context, genre, year, actorName, network, audio string) (*downstream.Result, error) {
 	q := url.Values{}
 	setIfPresent(q, "genre", genre)

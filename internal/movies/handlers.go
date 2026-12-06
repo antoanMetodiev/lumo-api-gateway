@@ -54,6 +54,7 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /get-all-movies-count", h.getAllMoviesCount)
 	mux.HandleFunc("GET /discover-movies", h.discoverMovies)
 	mux.HandleFunc("GET /discover-movies-count", h.discoverMoviesCount)
+	mux.HandleFunc("GET /get-movie-years", h.getMovieYears)
 	mux.HandleFunc("GET /suggest-movie-actors", h.suggestMovieActors)
 
 	mux.HandleFunc("DELETE /delete-movie-comment", h.deleteMovieComment)
@@ -186,6 +187,11 @@ func (h *Handlers) discoverMovies(w http.ResponseWriter, r *http.Request) {
 	size := queryOr(q, "size", "30")
 	res, err := h.client.DiscoverMovies(r.Context(), q.Get("genre"), q.Get("year"), q.Get("actorName"), q.Get("sort"), q.Get("audio"), page, size)
 	proxyOr500(w, "GET /discover-movies", res, err)
+}
+
+func (h *Handlers) getMovieYears(w http.ResponseWriter, r *http.Request) {
+	res, err := h.client.GetMovieYears(r.Context())
+	proxyOr500(w, "GET /get-movie-years", res, err)
 }
 
 func (h *Handlers) discoverMoviesCount(w http.ResponseWriter, r *http.Request) {

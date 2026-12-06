@@ -176,6 +176,11 @@ func (c *Client) DiscoverMovies(ctx context.Context, genre, year, actorName, sor
 	return c.ds.Do(ctx, http.MethodGet, c.moviesSvcURL+"/discover-movies?"+q.Encode(), nil, nil)
 }
 
+// GetMovieYears: the release years that have movies (the /movies year filter).
+func (c *Client) GetMovieYears(ctx context.Context) (*downstream.Result, error) {
+	return c.ds.Do(ctx, http.MethodGet, c.moviesSvcURL+"/get-movie-years", nil, nil)
+}
+
 func (c *Client) DiscoverMoviesCount(ctx context.Context, genre, year, actorName, audio string) (*downstream.Result, error) {
 	q := url.Values{}
 	setIfPresent(q, "genre", genre)

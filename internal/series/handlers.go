@@ -60,6 +60,7 @@ func (h *Handlers) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /get-series-comments-reactions", h.getSeriesCommentsReactions)
 	mux.HandleFunc("GET /discover-series", h.discoverSeries)
 	mux.HandleFunc("GET /discover-series-count", h.discoverSeriesCount)
+	mux.HandleFunc("GET /get-series-years", h.getSeriesYears)
 	mux.HandleFunc("GET /suggest-series-actors", h.suggestSeriesActors)
 }
 
@@ -329,6 +330,11 @@ func (h *Handlers) discoverSeries(w http.ResponseWriter, r *http.Request) {
 	size := queryOr(q, "size", "30")
 	res, err := h.client.DiscoverSeries(r.Context(), q.Get("genre"), q.Get("year"), q.Get("actorName"), q.Get("network"), q.Get("sort"), q.Get("audio"), page, size)
 	proxyOr500(w, "GET /discover-series", res, err)
+}
+
+func (h *Handlers) getSeriesYears(w http.ResponseWriter, r *http.Request) {
+	res, err := h.client.GetSeriesYears(r.Context())
+	proxyOr500(w, "GET /get-series-years", res, err)
 }
 
 func (h *Handlers) discoverSeriesCount(w http.ResponseWriter, r *http.Request) {
