@@ -35,6 +35,7 @@ import (
 	"lumo-api-gateway/internal/ogcard"
 	"lumo-api-gateway/internal/payments"
 	"lumo-api-gateway/internal/playlists"
+	"lumo-api-gateway/internal/ratelimit"
 	"lumo-api-gateway/internal/reqlog"
 	"lumo-api-gateway/internal/series"
 	"lumo-api-gateway/internal/users"
@@ -128,10 +129,28 @@ func main() {
 		w.Write([]byte(`{"status":"UP"}`))
 	})
 
+	// Per-IP limits for direct callers (mobile app, strangers); the website's
+	// Worker carries the internal secret and is limited on its own side.
+	limiter := ratelimit.New()
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				limiter.Sweep(10 * time.Minute)
+			}
+		}
+	}()
+
 	handler := reqlog.Middleware(
 		cors.Middleware(
-			clerkauth.Middleware(verifier, clerkProtectedPaths)(
-				internalauth.Middleware(cfg.InternalSecret, internalProtectedPaths)(downstream.LanguageMiddleware(mux)),
+			ratelimit.Middleware(limiter, cfg.InternalSecret)(
+				clerkauth.Middleware(verifier, clerkProtectedPaths)(
+					internalauth.Middleware(cfg.InternalSecret, internalProtectedPaths)(downstream.LanguageMiddleware(mux)),
+				),
 			),
 		),
 	)
