@@ -166,13 +166,14 @@ func (c *Client) GetCommentsReactions(ctx context.Context, commentIDs string) (*
 // are Feign @RequestParam(required=false): an empty value here is simply
 // omitted from the outgoing query string, same as Feign never sending a null
 // param. audio ("bg") keeps only the movies with a Bulgarian dub.
-func (c *Client) DiscoverMovies(ctx context.Context, genre, year, actorName, sort, audio, page, size string) (*downstream.Result, error) {
+func (c *Client) DiscoverMovies(ctx context.Context, genre, year, actorName, sort, audio, about, page, size string) (*downstream.Result, error) {
 	q := url.Values{"page": {page}, "size": {size}}
 	setIfPresent(q, "genre", genre)
 	setIfPresent(q, "year", year)
 	setIfPresent(q, "actorName", actorName)
 	setIfPresent(q, "sort", sort)
 	setIfPresent(q, "audio", audio)
+	setIfPresent(q, "about", about)
 	return c.ds.Do(ctx, http.MethodGet, c.moviesSvcURL+"/discover-movies?"+q.Encode(), nil, nil)
 }
 
@@ -181,12 +182,13 @@ func (c *Client) GetMovieYears(ctx context.Context) (*downstream.Result, error) 
 	return c.ds.Do(ctx, http.MethodGet, c.moviesSvcURL+"/get-movie-years", nil, nil)
 }
 
-func (c *Client) DiscoverMoviesCount(ctx context.Context, genre, year, actorName, audio string) (*downstream.Result, error) {
+func (c *Client) DiscoverMoviesCount(ctx context.Context, genre, year, actorName, audio, about string) (*downstream.Result, error) {
 	q := url.Values{}
 	setIfPresent(q, "genre", genre)
 	setIfPresent(q, "year", year)
 	setIfPresent(q, "actorName", actorName)
 	setIfPresent(q, "audio", audio)
+	setIfPresent(q, "about", about)
 	return c.ds.Do(ctx, http.MethodGet, c.moviesSvcURL+"/discover-movies-count?"+q.Encode(), nil, nil)
 }
 

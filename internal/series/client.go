@@ -162,7 +162,7 @@ func (c *Client) GetCommentsReactions(ctx context.Context, commentIDs string) (*
 	return c.ds.Do(ctx, http.MethodGet, c.baseURL+"/get-series-comments-reactions?"+q.Encode(), nil, nil)
 }
 
-func (c *Client) DiscoverSeries(ctx context.Context, genre, year, actorName, network, sort, audio, page, size string) (*downstream.Result, error) {
+func (c *Client) DiscoverSeries(ctx context.Context, genre, year, actorName, network, sort, audio, about, page, size string) (*downstream.Result, error) {
 	q := url.Values{"page": {page}, "size": {size}}
 	setIfPresent(q, "genre", genre)
 	setIfPresent(q, "year", year)
@@ -170,6 +170,7 @@ func (c *Client) DiscoverSeries(ctx context.Context, genre, year, actorName, net
 	setIfPresent(q, "network", network)
 	setIfPresent(q, "sort", sort)
 	setIfPresent(q, "audio", audio)
+	setIfPresent(q, "about", about)
 	return c.ds.Do(ctx, http.MethodGet, c.baseURL+"/discover-series?"+q.Encode(), nil, nil)
 }
 
@@ -178,13 +179,14 @@ func (c *Client) GetSeriesYears(ctx context.Context) (*downstream.Result, error)
 	return c.ds.Do(ctx, http.MethodGet, c.baseURL+"/get-series-years", nil, nil)
 }
 
-func (c *Client) DiscoverSeriesCount(ctx context.Context, genre, year, actorName, network, audio string) (*downstream.Result, error) {
+func (c *Client) DiscoverSeriesCount(ctx context.Context, genre, year, actorName, network, audio, about string) (*downstream.Result, error) {
 	q := url.Values{}
 	setIfPresent(q, "genre", genre)
 	setIfPresent(q, "year", year)
 	setIfPresent(q, "actorName", actorName)
 	setIfPresent(q, "network", network)
 	setIfPresent(q, "audio", audio)
+	setIfPresent(q, "about", about)
 	return c.ds.Do(ctx, http.MethodGet, c.baseURL+"/discover-series-count?"+q.Encode(), nil, nil)
 }
 
