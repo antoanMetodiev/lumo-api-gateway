@@ -21,6 +21,8 @@ func TestProxyOr500(t *testing.T) {
 	}{
 		{"unreachable", nil, errors.New("dial tcp: connection refused"), http.StatusBadGateway},
 		{"ok", &downstream.Result{StatusCode: http.StatusOK, Body: []byte(`[]`)}, nil, http.StatusOK},
+		{"bad request passes through", &downstream.Result{StatusCode: http.StatusBadRequest, Body: []byte(`invalid currentCinemaRecordId`)}, nil, http.StatusBadRequest},
+		{"not found passes through", &downstream.Result{StatusCode: http.StatusNotFound}, nil, http.StatusNotFound},
 		{"service error", &downstream.Result{StatusCode: http.StatusInternalServerError, Body: []byte(`oops`)}, nil, http.StatusInternalServerError},
 	}
 	for _, c := range cases {

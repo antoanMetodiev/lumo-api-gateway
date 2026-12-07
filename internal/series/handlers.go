@@ -78,6 +78,12 @@ func proxyOr500(w http.ResponseWriter, label string, res *downstream.Result, err
 	}
 	if !res.OK() {
 		log.Printf("%s: downstream status %d", label, res.StatusCode)
+		// A caller mistake (400 bad id, 404) stays what it is, as in movies;
+		// a failure of the service is still a 500.
+		if res.StatusCode >= 400 && res.StatusCode < 500 {
+			downstream.WriteProxy(w, res)
+			return
+		}
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
