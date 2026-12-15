@@ -19,3 +19,6 @@ build-errors.log
 
 # local dev secrets (never commit)
 .env
+
+# air restart log (held Clerk JWTs, security.md F-10)
+.air-restart.log
